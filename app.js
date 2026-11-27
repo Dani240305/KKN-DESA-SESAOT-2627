@@ -72,14 +72,21 @@ function edit(key,row){if(session?.role!=='admin')return;const b=dialog((row?'Ub
  const err=el('p','','error'),submit=el('button','Lanjut simpan','dark');form.append(err,submit);b.append(form);
  form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const item={...row,id:row?.id||crypto.randomUUID()};for(const [name,input] of Object.entries(inputs)){if(input.type==='file'){const file=input.files[0];if(file){if(file.size>8*1024*1024)throw Error('Maksimal 8 MB per berkas.');if(key==='photos'&&!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Pilih foto JPG, PNG, atau WebP.');item.file={name:file.name,data:await readFile(file)}}}else item[name]=input.type==='number'?Number(input.value):input.value.trim()}const records=entries(key);publish(key,row?records.map(x=>x.id===row.id?item:x):[...records,item])}catch(e){err.textContent=e.message}finally{submit.disabled=false}}
 }
-function publish(key,records){if(session?.role!=='admin')return;const b=dialog('Simpan perubahan');const form=el('form');const token=el('input');token.type='password';token.autocomplete='off';
- if(!ghToken){form.append(el('p','Untuk menerbitkan perubahan ke seluruh tim, gunakan token GitHub khusus repositori ini dengan izin Contents: Read and write. Token hanya disimpan selama sesi ini.'),link('Buat token repositori ↗','https://github.com/settings/personal-access-tokens/new'));field(form,'Token publikasi GitHub',token);token.required=true}
- const err=el('p','','error'),submit=el('button','Simpan ke portal','dark');form.append(err,submit);b.append(form);
- form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const auth=ghToken||token.value.trim();const next=structuredClone(db);let m=member,a=finance;
+async function prepareUpdate(key,records){const next=structuredClone(db);let m=member,a=finance;
  if(key==='ledger'||key==='workbook'){a={...finance,[key]:records};next.admin=await seal(a,session.ak)}
  else if(['docs','goods'].includes(key)){m={...member,[key]:records};next.member=await seal(m,session.mk)}
  else next.public[key]=records;
  const bytes=encode(JSON.stringify(next));if(bytes.length>50*1024*1024)throw Error('Kapasitas arsip 50 MB terlampaui. Kecilkan berkas terlebih dahulu.');
+return {next,m,a,bytes}}
+function publish(key,records){if(session?.role!=='admin')return;const b=dialog('Simpan perubahan');const form=el('form');const token=el('input');token.type='password';token.autocomplete='off';
+ if(!ghToken){
+ const manual=group('panel');const copy=button('Salin arsip portal',async()=>{try{
+ const current=await fetch(api+'?ref=main',{cache:'no-store'});if(!current.ok)throw Error('Versi repositori belum dapat diperiksa.');const metadata=await current.json();if(metadata.sha!==sha)throw Error('Data sudah berubah. Muat ulang sebelum menyimpan.');
+ const {bytes}=await prepareUpdate(key,records);await navigator.clipboard.writeText(new TextDecoder().decode(bytes));hint.textContent='Arsip tersalin. Buka editor, ganti seluruh isi file dengan arsip ini, lalu pilih Commit changes. Setelah selesai, muat ulang portal.';editLink.hidden=false;
+ }catch(e){hint.textContent=e.message}});const hint=el('p','Gunakan akun GitHub pengelola untuk menerbitkan arsip. Dokumen, inventaris, dan keuangan tetap terenkripsi.','muted');
+ const editLink=link('Buka editor GitHub ↗','https://github.com/'+repo+'/edit/main/portal-data.json');editLink.target='_blank';editLink.rel='noopener';editLink.hidden=true;manual.append(hint,copy,editLink);b.append(manual);form.append(el('p','Untuk simpan langsung dari portal, gunakan token khusus repositori ini dengan izin tulis Contents. Token hanya digunakan selama sesi admin.'),link('Buat token repositori ↗','https://github.com/settings/personal-access-tokens/new'));field(form,'Token publikasi GitHub',token);token.required=true}
+ const err=el('p','','error'),submit=el('button','Simpan ke portal','dark');form.append(err,submit);b.append(form);
+ form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const auth=ghToken||token.value.trim();const {next,m,a,bytes}=await prepareUpdate(key,records);
  const resp=await fetch(api,{method:'PUT',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify({message:'Perbarui catatan portal Sesaot',branch:'main',sha,content:base64(bytes)})});
  if(!resp.ok){if([401,403].includes(resp.status)){ghToken='';if(!token.isConnected){field(form,'Token publikasi GitHub',token);token.required=true}token.value='';throw Error('GitHub menolak token. Periksa akses tulis ke repositori ini.')}throw Error(resp.status===409||resp.status===422?'Versi data berubah. Muat ulang halaman sebelum mengulangi perubahan.':'Penyimpanan gagal. Periksa koneksi dan coba lagi.')}
  const result=await resp.json();sha=result.content.sha;db=next;if(session){member=m;finance=a;ghToken=auth;}modal.close();say('Perubahan tersimpan untuk seluruh tim.');render()
