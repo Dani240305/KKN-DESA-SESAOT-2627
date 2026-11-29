@@ -9,7 +9,7 @@ const say=text=>{$('notice').textContent=text};
 const money=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
 const pages={beranda:'Beranda',desa:'Profil desa',tim:'Tim KKN',program:'Program kerja',timeline:'Timeline',foto:'Dokumentasi',barang:'Barang terkumpul',dokumen:'Dokumen',keuangan:'RAB & kas'};
 const section={desa:'profile',tim:'team',program:'program',timeline:'timeline',foto:'photos',barang:'goods',dokumen:'docs',keuangan:'ledger'};
-const desc={desa:'Profil dan potensi Desa Sesaot, Kecamatan Narmada.',tim:'Mahasiswa dan pembagian peran dalam tim KKN.',program:'Progres persiapan, pelaksanaan, dan pelaporan kegiatan.',timeline:'Agenda tim disusun menurut tanggal kegiatan.',foto:'Cerita kegiatan lapangan melalui foto dan keterangan dari tim KKN.',barang:'Inventaris yang telah diterima tim KKN.',dokumen:'Berkas kerja bersama yang dibagikan oleh admin.',keuangan:'Rencana anggaran, iuran anggota, dan realisasi pengeluaran.'};
+const desc={desa:'Profil dan potensi Desa Sesaot, Kecamatan Narmada.',tim:'Mahasiswa dan pembagian peran dalam tim KKN.',program:'Progres persiapan, pelaksanaan, dan pelaporan kegiatan.',timeline:'Agenda tim disusun menurut tanggal kegiatan.',foto:'Cerita kegiatan lapangan melalui foto dan keterangan dari tim KKN.',barang:'Inventaris yang telah diterima tim KKN.',dokumen:'Berkas kerja yang dibagikan oleh anggota dan admin.',keuangan:'Rencana anggaran, iuran anggota, dan realisasi pengeluaran.'};
 const labels={profile:'informasi desa',team:'anggota tim',program:'program',timeline:'agenda',photos:'album',goods:'barang',docs:'dokumen',ledger:'transaksi'};
 const fields={
  profile:[['title','Judul'],['detail','Uraian','textarea']],team:[['title','Nama'],['detail','Jabatan atau divisi'],['identifier','NIM / NIP'],['prodi','Program studi'],['kind','Status',['Mahasiswa','Dosen']],['phone','Nomor HP (khusus tim)','tel']],
@@ -28,11 +28,12 @@ function field(form,label,node){const l=el('label','','field');l.append(el('span
 function header(title,sub){const box=group('heading');const left=group('');left.append(el('p','KKN DESA SESAOT','kicker'),el('h2',title),el('p',sub));box.append(left);view.append(box);return box}
 function route(){const key=location.hash.slice(1);return Object.hasOwn(pages,key)?key:'beranda'}
 function allowed(page){if(page==='keuangan')return session?.role==='admin';if(['barang','dokumen'].includes(page))return !!session;return true}
+function canEdit(key){return session?.role==='admin'||(session?.role==='member'&&['goods','docs','photos'].includes(key))}
 function entries(key){if(key==='ledger')return finance.ledger;if(['goods','docs'].includes(key))return member[key];return db.public[key]}
 function login(){const dest=route();const body=dialog('Masuk ke posko');const form=el('form');const select=el('select');for(const [value,text] of [['member','Anggota KKN'],['admin','Admin']])select.add(new Option(text,value));if(dest==='keuangan')select.value='admin';field(form,'Peran',select);
  const input=field(form,'Kata sandi',el('input'));input.type='password';input.autocomplete='current-password';input.required=true;
  const err=el('p','','error'),submit=el('button','Masuk','dark');form.append(err,submit);body.append(form);input.focus();
- form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const role=select.value,envelope=db.access[role];const credentials=await unlock(envelope.box,await passwordKey(input.value,envelope.salt));const mk=await dataKey(credentials.mk),ak=role==='admin'?await dataKey(credentials.ak):null;const m=await unlock(db.member,mk),a=ak?await unlock(db.admin,ak):null;if(!modal.open||!form.isConnected)return;session={role,mk,ak};member=m;finance=a;input.value='';modal.close();say('Masuk sebagai '+(ak?'admin.':'anggota KKN.'));if(dest==='beranda')location.hash=ak?'keuangan':'dokumen';else render();}catch{err.textContent='Kata sandi tidak sesuai untuk peran ini.'}finally{submit.disabled=false}};
+ form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const role=select.value,envelope=db.access[role];const credentials=await unlock(envelope.box,await passwordKey(input.value,envelope.salt));const mk=await dataKey(credentials.mk),ak=role==='admin'?await dataKey(credentials.ak):null;const m=await unlock(db.member,mk),a=ak?await unlock(db.admin,ak):null;if(!modal.open||!form.isConnected)return;session={role,mk,ak,memberProof:role==='member'?credentials.mk:null};member=m;finance=a;input.value='';modal.close();say('Masuk sebagai '+(ak?'admin.':'anggota KKN.'));if(dest==='beranda')location.hash=ak?'keuangan':'dokumen';else render();}catch{err.textContent='Kata sandi tidak sesuai untuk peran ini.'}finally{submit.disabled=false}};
 }
 function logout(){serial++;session=null;member=null;finance=null;excel=null;loadingExcel=false;syncMessage='';attemptedSync=false;location.hash='beranda';modal.close();say('Kamu sudah keluar.');render()}
 function access(){if(!session)return login();const b=dialog(session.role==='admin'?'Ruang admin':'Ruang anggota');const tabs=group('tabs');for(const k of ['barang','dokumen','keuangan'].filter(allowed)){const a=link(pages[k],'#'+k,'');a.onclick=()=>modal.close();tabs.append(a)}b.append(tabs,button('Keluar',logout))}
@@ -42,10 +43,10 @@ function empty(message){view.append(el('p',message,'emptybox'))}
 function render(){if(!db)return;const k=route(),admin=session?.role==='admin';$('home').hidden=k!=='beranda';$('access').textContent=session?(admin?'Ruang admin':'Ruang anggota'):'Masuk';$('nav').replaceChildren();
  for(const id of ['beranda','desa','tim','program','timeline','foto']){const a=link(pages[id],'#'+id,'');if(k===id)a.setAttribute('aria-current','page');$('nav').append(a)}
  document.title=pages[k]+' · Posko Sesaot';view.replaceChildren();if(k==='beranda')home();else if(!allowed(k)){header('Akses terbatas',k==='keuangan'?'Masuk sebagai admin untuk membuka buku keuangan.':'Masuk sebagai anggota KKN untuk membuka bagian ini.');view.append(button('Masuk',login,'dark'))}
- else {const key=section[k];const h=header(pages[k],desc[k]);if(admin)h.append(button('＋ Tambah '+labels[key],()=>edit(key),'dark admin-only'));
+ else {const key=section[k];const h=header(pages[k],desc[k]);if(canEdit(key))h.append(button('＋ Tambah '+labels[key],()=>edit(key),'dark admin-only'));
  if(['barang','dokumen','keuangan'].includes(k)){const tabs=group('tabs');for(const id of ['barang','dokumen','keuangan'].filter(allowed)){const a=link(pages[id],'#'+id,'');if(id===k)a.setAttribute('aria-current','page');tabs.append(a)}view.append(tabs)}
 
- if(k==='keuangan')budget();else if(k==='desa')villagePage(admin);else if(k==='timeline')timelinePage(admin);else list(key,admin);}
+ if(k==='keuangan')budget();else if(k==='desa')villagePage(admin);else if(k==='timeline')timelinePage(admin);else list(key,canEdit(key));}
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&'IntersectionObserver'in window){const observer=new IntersectionObserver(items=>items.forEach(i=>{if(i.isIntersecting){i.target.classList.add('show');observer.unobserve(i.target)}}));view.querySelectorAll('.card,.entry,.panel,.emptybox').forEach(c=>observer.observe(c))}
 }
 function list(key,admin){if(key==='team'||key==='photos')return collection(key,admin);let rows=entries(key).slice();if(key==='timeline')rows.sort((a,b)=>a.date.localeCompare(b.date));if(key==='photos')rows.sort((a,b)=>b.date.localeCompare(a.date));
@@ -58,17 +59,17 @@ function list(key,admin){if(key==='team'||key==='photos')return collection(key,a
  if(key==='docs'&&row.file){const a=link('Unduh '+row.file.name,row.file.data);a.download=row.file.name;inside.append(a)}
  if(admin)inside.append(editTools(key,row));box.append(inside);grid.append(box)}
  view.append(grid)}
-function editTools(key,row){const g=group('tools admin-only');g.append(button('Ubah',()=>edit(key,row)),button('Hapus',()=>removeEntry(key,row),'danger'));return g}
-function removeEntry(key,row){const b=dialog('Hapus '+labels[key]+'?');b.append(el('p',row.title),button('Batalkan',()=>modal.close()),button('Hapus dan simpan',()=>publish(key,entries(key).filter(x=>x.id!==row.id)),'danger'))}
+function editTools(key,row){const g=group('tools admin-only');g.append(button('Ubah',()=>edit(key,row)));if(session?.role==='admin')g.append(button('Hapus',()=>removeEntry(key,row),'danger'));return g}
+function removeEntry(key,row){if(session?.role!=='admin')return;const b=dialog('Hapus '+labels[key]+'?');b.append(el('p',row.title),button('Batalkan',()=>modal.close()),button('Hapus dan simpan',()=>publish(key,entries(key).filter(x=>x.id!==row.id)),'danger'))}
 function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('Berkas gagal dibaca.'));r.readAsDataURL(file)})}
-function edit(key,row){if(session?.role!=='admin')return;const b=dialog((row?'Ubah ':'Tambah ')+labels[key]);const form=el('form'),inputs={};let kept=albumFiles(row||{}).slice();
+function edit(key,row){if(!canEdit(key))return;const b=dialog((row?'Ubah ':'Tambah ')+labels[key]);const form=el('form'),inputs={};let kept=albumFiles(row||{}).slice();
  for(const [name,label,type] of fields[key]){const input=Array.isArray(type)?el('select'):type==='textarea'?el('textarea'):el('input');inputs[name]=input;
  if(Array.isArray(type))type.forEach(v=>input.add(new Option(v,v)));else if(input.tagName==='INPUT')input.type=['image','document'].includes(type)?'file':type||'text';
  if(input.type==='file'){input.accept=type==='image'?'image/jpeg,image/png,image/webp':'.pdf,.docx,.xlsx,.pptx,.txt,.jpg,.jpeg,.png';input.required=key==='photos'?!kept.length:key==='timeline'?false:!row?.file;if(key==='photos')input.multiple=true}
  else{if(name==='phone')input.value=member?.phones?.[row?.id]||'';else if(row?.[name]!=null)input.value=row[name];if(input.type==='number'){input.min='1';input.step='1'}input.required=!['detail','owner','date'].includes(name)||['photos','timeline'].includes(key);if(key==='photos'&&name==='detail')input.required=true}
  if(name==='phone')input.required=false;field(form,label,input);if(key==='photos'&&name==='file'&&kept.length){const preview=group('tools');for(const pic of kept){const thumb=button('Hapus '+pic.name,()=>{kept=kept.filter(p=>p!==pic);thumb.remove();input.required=!kept.length});preview.append(thumb)}form.append(preview)}}
  const err=el('p','','error'),submit=el('button','Lanjut simpan','dark');form.append(err,submit);b.append(form);
- form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const item={...row,id:row?.id||crypto.randomUUID()};for(const [name,input] of Object.entries(inputs)){if(input.type==='file'){if(key==='photos'){const picked=Array.from(input.files);if(picked.some(f=>f.size>8*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type)))throw Error('Pilih JPG, PNG, atau WebP maksimal 8 MB per foto.');item.images=kept.concat(await Promise.all(picked.map(async f=>({name:f.name,data:await readFile(f)}))));if(!item.images.length)throw Error('Pilih minimal satu foto.');delete item.file;continue}const file=input.files[0];if(file){if(file.size>8*1024*1024)throw Error('Maksimal 8 MB per berkas.');if(key==='timeline'&&!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Pilih foto JPG, PNG, atau WebP.');item.file={name:file.name,data:await readFile(file)}}}else item[name]=input.type==='number'?Number(input.value):input.value.trim()}const records=entries(key);publish(key,row?records.map(x=>x.id===row.id?item:x):[...records,item])}catch(e){err.textContent=e.message}finally{submit.disabled=false}}
+ form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const item={...row,id:row?.id||crypto.randomUUID()};for(const [name,input] of Object.entries(inputs)){if(input.type==='file'){if(key==='photos'){const picked=Array.from(input.files);if(picked.some(f=>f.size>8*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type)))throw Error('Pilih JPG, PNG, atau WebP maksimal 8 MB per foto.');item.images=kept.concat(await Promise.all(picked.map(async f=>({name:f.name,data:await readFile(f)}))));if(!item.images.length)throw Error('Pilih minimal satu foto.');delete item.file;continue}const file=input.files[0];if(file){if(file.size>8*1024*1024)throw Error('Maksimal 8 MB per berkas.');if(key==='timeline'&&!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Pilih foto JPG, PNG, atau WebP.');item.file={name:file.name,data:await readFile(file)}}}else item[name]=input.type==='number'?Number(input.value):input.value.trim()}const records=entries(key);publish(key,row?records.map(x=>x.id===row.id?item:x):[...records,item],item)}catch(e){err.textContent=e.message}finally{submit.disabled=false}}
 }
 async function prepareUpdate(key,records){const next=structuredClone(db);let m=member,a=finance;
  if(key==='ledger'||key==='workbook'){a={...finance,[key]:records};next.admin=await seal(a,session.ak)}
@@ -79,14 +80,14 @@ async function prepareUpdate(key,records){const next=structuredClone(db);let m=m
  }else next.public[key]=records;
  const bytes=encode(JSON.stringify(next));if(bytes.length>50*1024*1024)throw Error('Kapasitas arsip 50 MB terlampaui. Kecilkan berkas terlebih dahulu.');
 return {next,m,a,bytes}}
-function publish(key,records){
- if(session?.role!=='admin')return;
+function publish(key,records,changed){
+ if(!canEdit(key)||(session.role==='member'&&!changed))return;
  const body=dialog('Simpan perubahan'),msg=el('p','Perubahan akan tersedia untuk seluruh tim.'),save=button('Simpan ke portal',async()=>{
  save.disabled=true;
- try{const auth=finance.publisher;const {next,m,a,bytes}=await prepareUpdate(key,records);
- const response=await fetch('https://posko-sesaot-publikasi-2627.lucidbun4.chatgpt.site/publish',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify({sha,content:base64(bytes)})});
+ try{const editor=session;const isMember=editor.role==='member';const auth=isMember?editor.memberProof:finance.publisher;const {next,m,a,bytes}=await prepareUpdate(key,records);
+ const response=await fetch('https://posko-sesaot-publikasi-2627.lucidbun4.chatgpt.site/'+(isMember?'member-edit':'publish'),{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify(isMember?{sha,section:key,record:changed}:{sha,content:base64(bytes)})});
  if(!response.ok)throw Error(response.status===409||response.status===422?'Data berubah. Muat ulang halaman sebelum menyimpan kembali.':'Gagal menyimpan ('+response.status+'). Periksa izin publikasi admin atau coba lagi.');
- const result=await response.json();sha=result.sha;db=next;if(session?.role==='admin'){member=m;finance=a}modal.close();say('Perubahan tersimpan.');render();
+ const result=await response.json();sha=result.sha;if(result.memberBox)next.member=result.memberBox;db=next;if(session===editor){member=m;finance=a}modal.close();say('Perubahan tersimpan.');render();
  }catch(e){msg.textContent=e.message;msg.className='error'}finally{save.disabled=false}
  },'dark');body.append(msg,save)
 }
