@@ -10,17 +10,17 @@ const money=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',ma
 const pages={beranda:'Beranda',desa:'Profil desa',tim:'Tim KKN',program:'Program kerja',timeline:'Timeline',foto:'Dokumentasi',barang:'Barang terkumpul',dokumen:'Dokumen',keuangan:'RAB & kas'};
 const section={desa:'profile',tim:'team',program:'program',timeline:'timeline',foto:'photos',barang:'goods',dokumen:'docs',keuangan:'ledger'};
 const desc={desa:'Profil dan potensi Desa Sesaot, Kecamatan Narmada.',tim:'Mahasiswa dan pembagian peran dalam tim KKN.',program:'Progres persiapan, pelaksanaan, dan pelaporan kegiatan.',timeline:'Agenda tim disusun menurut tanggal kegiatan.',foto:'Cerita kegiatan lapangan melalui foto dan keterangan dari tim KKN.',barang:'Inventaris yang telah diterima tim KKN.',dokumen:'Berkas kerja bersama yang dibagikan oleh admin.',keuangan:'Rencana anggaran, iuran anggota, dan realisasi pengeluaran.'};
-const labels={profile:'informasi desa',team:'anggota tim',program:'program',timeline:'agenda',photos:'foto',goods:'barang',docs:'dokumen',ledger:'transaksi'};
+const labels={profile:'informasi desa',team:'anggota tim',program:'program',timeline:'agenda',photos:'album',goods:'barang',docs:'dokumen',ledger:'transaksi'};
 const fields={
- profile:[['title','Judul'],['detail','Uraian','textarea']],team:[['title','Nama'],['detail','Jabatan atau divisi']],
+ profile:[['title','Judul'],['detail','Uraian','textarea']],team:[['title','Nama'],['detail','Jabatan atau divisi'],['identifier','NIM / NIP'],['prodi','Program studi'],['kind','Status',['Mahasiswa','Dosen']],['phone','Nomor HP (khusus tim)','tel']],
  program:[['title','Nama program'],['stage','Tahap',['Persiapan','Pelaksanaan','Pelaporan']],['status','Status',['Direncanakan','Berjalan','Selesai']],['owner','Penanggung jawab'],['date','Tenggat','date'],['detail','Deskripsi','textarea']],
- timeline:[['title','Agenda'],['date','Tanggal','date'],['detail','Keterangan','textarea']],
- photos:[['title','Judul foto'],['date','Tanggal','date'],['detail','Deskripsi','textarea'],['file','Foto kegiatan','image']],
+ timeline:[['title','Agenda'],['date','Tanggal','date'],['stage','Tahap',['Persiapan','Pelaksanaan','Pelaporan']],['place','Lokasi'],['detail','Keterangan','textarea'],['file','Foto agenda (opsional)','image']],
+ photos:[['title','Judul album'],['category','Kategori kegiatan'],['date','Tanggal','date'],['place','Lokasi'],['detail','Deskripsi','textarea'],['author','Fotografer / kontributor'],['file','Foto album','image']],
  goods:[['title','Nama barang'],['qty','Jumlah','number'],['unit','Satuan'],['date','Tanggal diterima','date'],['owner','Penyerah / divisi']],
  docs:[['title','Nama dokumen'],['detail','Keterangan','textarea'],['file','Berkas','document']],
  ledger:[['title','Uraian / nama anggota'],['type','Jenis',['Rencana','Pemasukan','Pengeluaran']],['amount','Nominal (Rp)','number'],['date','Tanggal','date'],['detail','Pos anggaran / keterangan']]
 };
-let db,sha,session=null,member=null,finance=null,ghToken='',excel=null,loadingExcel=false,serial=0,filter='Semua';
+let db,sha,session=null,member=null,finance=null,excel=null,loadingExcel=false,serial=0,filter='Semua';
 const modal=$('modal'),view=$('view');
 function dialog(title){if(modal.open)modal.close();$('dialogTitle').textContent=title;const body=$('dialogBody');body.replaceChildren();modal.showModal();return body}
 const group=(cls='tools')=>el('div','',cls);
@@ -34,23 +34,21 @@ function login(){const dest=route();const body=dialog('Masuk ke posko');const fo
  const err=el('p','','error'),submit=el('button','Masuk','dark');form.append(err,submit);body.append(form);input.focus();
  form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const role=select.value,envelope=db.access[role];const credentials=await unlock(envelope.box,await passwordKey(input.value,envelope.salt));const mk=await dataKey(credentials.mk),ak=role==='admin'?await dataKey(credentials.ak):null;const m=await unlock(db.member,mk),a=ak?await unlock(db.admin,ak):null;if(!modal.open||!form.isConnected)return;session={role,mk,ak};member=m;finance=a;input.value='';modal.close();say('Masuk sebagai '+(ak?'admin.':'anggota KKN.'));if(dest==='beranda')location.hash=ak?'keuangan':'dokumen';else render();}catch{err.textContent='Kata sandi tidak sesuai untuk peran ini.'}finally{submit.disabled=false}};
 }
-function logout(){serial++;session=null;member=null;finance=null;excel=null;ghToken='';loadingExcel=false;syncMessage='';attemptedSync=false;location.hash='beranda';modal.close();say('Kamu sudah keluar.');render()}
+function logout(){serial++;session=null;member=null;finance=null;excel=null;loadingExcel=false;syncMessage='';attemptedSync=false;location.hash='beranda';modal.close();say('Kamu sudah keluar.');render()}
 function access(){if(!session)return login();const b=dialog(session.role==='admin'?'Ruang admin':'Ruang anggota');const tabs=group('tabs');for(const k of ['barang','dokumen','keuangan'].filter(allowed)){const a=link(pages[k],'#'+k,'');a.onclick=()=>modal.close();tabs.append(a)}b.append(tabs,button('Keluar',logout))}
 function card(title,text,href){const a=link('','#'+href,'card');a.append(el('h3',title+' ↗'),el('p',text));return a}
-function home(){header('Jelajahi posko','Pilih informasi yang ingin kamu lihat.');const grid=group('grid tiles');for(const k of ['desa','tim','program','timeline','foto'])grid.append(card(pages[k],desc[k],k));view.append(grid);
- const upcoming=db.public.timeline.filter(x=>x.date>=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Makassar',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())).sort((a,b)=>a.date.localeCompare(b.date))[0];
- header('Perkembangan KKN',upcoming?'Agenda berikutnya · '+upcoming.date+' · '+upcoming.title:'Ringkasan dari catatan tim.');const stats=group('grid');for(const [title,value] of [['Program kerja',db.public.program.length],['Program selesai',db.public.program.filter(x=>x.status==='Selesai').length],['Foto kegiatan',db.public.photos.length]]){const box=group('card');box.append(el('span',title),el('div',String(value),'num'));stats.append(box)}view.append(stats)}
+function home(){homePage()}
 function empty(message){view.append(el('p',message,'emptybox'))}
 function render(){if(!db)return;const k=route(),admin=session?.role==='admin';$('home').hidden=k!=='beranda';$('access').textContent=session?(admin?'Ruang admin':'Ruang anggota'):'Masuk';$('nav').replaceChildren();
  for(const id of ['beranda','desa','tim','program','timeline','foto']){const a=link(pages[id],'#'+id,'');if(k===id)a.setAttribute('aria-current','page');$('nav').append(a)}
  document.title=pages[k]+' · Posko Sesaot';view.replaceChildren();if(k==='beranda')home();else if(!allowed(k)){header('Akses terbatas',k==='keuangan'?'Masuk sebagai admin untuk membuka buku keuangan.':'Masuk sebagai anggota KKN untuk membuka bagian ini.');view.append(button('Masuk',login,'dark'))}
  else {const key=section[k];const h=header(pages[k],desc[k]);if(admin)h.append(button('＋ Tambah '+labels[key],()=>edit(key),'dark admin-only'));
  if(['barang','dokumen','keuangan'].includes(k)){const tabs=group('tabs');for(const id of ['barang','dokumen','keuangan'].filter(allowed)){const a=link(pages[id],'#'+id,'');if(id===k)a.setAttribute('aria-current','page');tabs.append(a)}view.append(tabs)}
- if(k==='desa'){const bar=group();bar.append(link('Peta wilayah ↗','https://www.google.com/maps/search/?api=1&query=Desa+Sesaot+Narmada+Lombok+Barat'),link('Profil desa wisata ↗','https://jadesta.kemenpar.go.id/desa/35787'));view.append(bar)}
- if(k==='keuangan')budget();else list(key,admin);}
+
+ if(k==='keuangan')budget();else if(k==='desa')villagePage(admin);else if(k==='timeline')timelinePage(admin);else list(key,admin);}
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&'IntersectionObserver'in window){const observer=new IntersectionObserver(items=>items.forEach(i=>{if(i.isIntersecting){i.target.classList.add('show');observer.unobserve(i.target)}}));view.querySelectorAll('.card,.entry,.panel,.emptybox').forEach(c=>observer.observe(c))}
 }
-function list(key,admin){let rows=entries(key).slice();if(key==='timeline')rows.sort((a,b)=>a.date.localeCompare(b.date));if(key==='photos')rows.sort((a,b)=>b.date.localeCompare(a.date));
+function list(key,admin){if(key==='team'||key==='photos')return collection(key,admin);let rows=entries(key).slice();if(key==='timeline')rows.sort((a,b)=>a.date.localeCompare(b.date));if(key==='photos')rows.sort((a,b)=>b.date.localeCompare(a.date));
  if(key==='program'){const controls=group();const select=el('select');select.setAttribute('aria-label','Filter status program');for(const v of ['Semua','Direncanakan','Berjalan','Selesai'])select.add(new Option(v,v));select.value=filter;select.onchange=()=>{filter=select.value;render()};controls.append(el('span','Status'),select);view.append(controls);if(filter!=='Semua')rows=rows.filter(x=>x.status===filter)}
  if(!rows.length){empty('Belum ada '+labels[key]+(key==='program'&&filter!=='Semua'?' dengan status ini.':' yang tercatat.'));return}
  const grid=group(key==='timeline'?'panel timeline':'grid');
@@ -63,34 +61,34 @@ function list(key,admin){let rows=entries(key).slice();if(key==='timeline')rows.
 function editTools(key,row){const g=group('tools admin-only');g.append(button('Ubah',()=>edit(key,row)),button('Hapus',()=>removeEntry(key,row),'danger'));return g}
 function removeEntry(key,row){const b=dialog('Hapus '+labels[key]+'?');b.append(el('p',row.title),button('Batalkan',()=>modal.close()),button('Hapus dan simpan',()=>publish(key,entries(key).filter(x=>x.id!==row.id)),'danger'))}
 function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('Berkas gagal dibaca.'));r.readAsDataURL(file)})}
-function edit(key,row){if(session?.role!=='admin')return;const b=dialog((row?'Ubah ':'Tambah ')+labels[key]);const form=el('form'),inputs={};
+function edit(key,row){if(session?.role!=='admin')return;const b=dialog((row?'Ubah ':'Tambah ')+labels[key]);const form=el('form'),inputs={};let kept=albumFiles(row||{}).slice();
  for(const [name,label,type] of fields[key]){const input=Array.isArray(type)?el('select'):type==='textarea'?el('textarea'):el('input');inputs[name]=input;
  if(Array.isArray(type))type.forEach(v=>input.add(new Option(v,v)));else if(input.tagName==='INPUT')input.type=['image','document'].includes(type)?'file':type||'text';
- if(input.type==='file'){input.accept=type==='image'?'image/jpeg,image/png,image/webp':'.pdf,.docx,.xlsx,.pptx,.txt,.jpg,.jpeg,.png';input.required=!row?.file}
- else{if(row?.[name]!=null)input.value=row[name];if(input.type==='number'){input.min='1';input.step='1'}input.required=!['detail','owner','date'].includes(name)||['photos','timeline'].includes(key);if(key==='photos'&&name==='detail')input.required=true}
- field(form,label,input)}
+ if(input.type==='file'){input.accept=type==='image'?'image/jpeg,image/png,image/webp':'.pdf,.docx,.xlsx,.pptx,.txt,.jpg,.jpeg,.png';input.required=key==='photos'?!kept.length:key==='timeline'?false:!row?.file;if(key==='photos')input.multiple=true}
+ else{if(name==='phone')input.value=member?.phones?.[row?.id]||'';else if(row?.[name]!=null)input.value=row[name];if(input.type==='number'){input.min='1';input.step='1'}input.required=!['detail','owner','date'].includes(name)||['photos','timeline'].includes(key);if(key==='photos'&&name==='detail')input.required=true}
+ if(name==='phone')input.required=false;field(form,label,input);if(key==='photos'&&name==='file'&&kept.length){const preview=group('tools');for(const pic of kept){const thumb=button('Hapus '+pic.name,()=>{kept=kept.filter(p=>p!==pic);thumb.remove();input.required=!kept.length});preview.append(thumb)}form.append(preview)}}
  const err=el('p','','error'),submit=el('button','Lanjut simpan','dark');form.append(err,submit);b.append(form);
- form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const item={...row,id:row?.id||crypto.randomUUID()};for(const [name,input] of Object.entries(inputs)){if(input.type==='file'){const file=input.files[0];if(file){if(file.size>8*1024*1024)throw Error('Maksimal 8 MB per berkas.');if(key==='photos'&&!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Pilih foto JPG, PNG, atau WebP.');item.file={name:file.name,data:await readFile(file)}}}else item[name]=input.type==='number'?Number(input.value):input.value.trim()}const records=entries(key);publish(key,row?records.map(x=>x.id===row.id?item:x):[...records,item])}catch(e){err.textContent=e.message}finally{submit.disabled=false}}
+ form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const item={...row,id:row?.id||crypto.randomUUID()};for(const [name,input] of Object.entries(inputs)){if(input.type==='file'){if(key==='photos'){const picked=Array.from(input.files);if(picked.some(f=>f.size>8*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type)))throw Error('Pilih JPG, PNG, atau WebP maksimal 8 MB per foto.');item.images=kept.concat(await Promise.all(picked.map(async f=>({name:f.name,data:await readFile(f)}))));if(!item.images.length)throw Error('Pilih minimal satu foto.');delete item.file;continue}const file=input.files[0];if(file){if(file.size>8*1024*1024)throw Error('Maksimal 8 MB per berkas.');if(key==='timeline'&&!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Pilih foto JPG, PNG, atau WebP.');item.file={name:file.name,data:await readFile(file)}}}else item[name]=input.type==='number'?Number(input.value):input.value.trim()}const records=entries(key);publish(key,row?records.map(x=>x.id===row.id?item:x):[...records,item])}catch(e){err.textContent=e.message}finally{submit.disabled=false}}
 }
 async function prepareUpdate(key,records){const next=structuredClone(db);let m=member,a=finance;
  if(key==='ledger'||key==='workbook'){a={...finance,[key]:records};next.admin=await seal(a,session.ak)}
  else if(['docs','goods'].includes(key)){m={...member,[key]:records};next.member=await seal(m,session.mk)}
- else next.public[key]=records;
+ else if(key==='team'){
+ const phones={};next.public.team=records.map(({phone,...person})=>{const number=phone??member.phones?.[person.id];if(number)phones[person.id]=number;return person});
+ m={...member,phones};next.member=await seal(m,session.mk);
+ }else next.public[key]=records;
  const bytes=encode(JSON.stringify(next));if(bytes.length>50*1024*1024)throw Error('Kapasitas arsip 50 MB terlampaui. Kecilkan berkas terlebih dahulu.');
 return {next,m,a,bytes}}
-function publish(key,records){if(session?.role!=='admin')return;const b=dialog('Simpan perubahan');const form=el('form');const token=el('input');token.type='password';token.autocomplete='off';
- if(!ghToken){
- const manual=group('panel');const copy=button('Salin arsip portal',async()=>{try{
- const current=await fetch(api+'?ref=main',{cache:'no-store'});if(!current.ok)throw Error('Versi repositori belum dapat diperiksa.');const metadata=await current.json();if(metadata.sha!==sha)throw Error('Data sudah berubah. Muat ulang sebelum menyimpan.');
- const {bytes}=await prepareUpdate(key,records);await navigator.clipboard.writeText(new TextDecoder().decode(bytes));hint.textContent='Arsip tersalin. Buka editor, ganti seluruh isi file dengan arsip ini, lalu pilih Commit changes. Setelah selesai, muat ulang portal.';editLink.hidden=false;
- }catch(e){hint.textContent=e.message}});const hint=el('p','Gunakan akun GitHub pengelola untuk menerbitkan arsip. Dokumen, inventaris, dan keuangan tetap terenkripsi.','muted');
- const editLink=link('Buka editor GitHub ↗','https://github.com/'+repo+'/edit/main/portal-data.json');editLink.target='_blank';editLink.rel='noopener';editLink.hidden=true;manual.append(hint,copy,editLink);b.append(manual);form.append(el('p','Untuk simpan langsung dari portal, gunakan token khusus repositori ini dengan izin tulis Contents. Token hanya digunakan selama sesi admin.'),link('Buat token repositori ↗','https://github.com/settings/personal-access-tokens/new'));field(form,'Token publikasi GitHub',token);token.required=true}
- const err=el('p','','error'),submit=el('button','Simpan ke portal','dark');form.append(err,submit);b.append(form);
- form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const auth=ghToken||token.value.trim();const {next,m,a,bytes}=await prepareUpdate(key,records);
- const resp=await fetch(api,{method:'PUT',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify({message:'Perbarui catatan portal Sesaot',branch:'main',sha,content:base64(bytes)})});
- if(!resp.ok){if([401,403].includes(resp.status)){ghToken='';if(!token.isConnected){field(form,'Token publikasi GitHub',token);token.required=true}token.value='';throw Error('GitHub menolak token. Periksa akses tulis ke repositori ini.')}throw Error(resp.status===409||resp.status===422?'Versi data berubah. Muat ulang halaman sebelum mengulangi perubahan.':'Penyimpanan gagal. Periksa koneksi dan coba lagi.')}
- const result=await resp.json();sha=result.content.sha;db=next;if(session){member=m;finance=a;ghToken=auth;}modal.close();say('Perubahan tersimpan untuk seluruh tim.');render()
- }catch(e){err.textContent=e.message}finally{submit.disabled=false}}
+function publish(key,records){
+ if(session?.role!=='admin')return;
+ const body=dialog('Simpan perubahan'),msg=el('p','Perubahan akan tersedia untuk seluruh tim.'),save=button('Simpan ke portal',async()=>{
+ save.disabled=true;
+ try{const auth=finance.publisher;const {next,m,a,bytes}=await prepareUpdate(key,records);
+ const response=await fetch('https://posko-sesaot-publikasi-2627.lucidbun4.chatgpt.site/publish',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify({sha,content:base64(bytes)})});
+ if(!response.ok)throw Error(response.status===409||response.status===422?'Data berubah. Muat ulang halaman sebelum menyimpan kembali.':'Gagal menyimpan ('+response.status+'). Periksa izin publikasi admin atau coba lagi.');
+ const result=await response.json();sha=result.sha;db=next;if(session?.role==='admin'){member=m;finance=a}modal.close();say('Perubahan tersimpan.');render();
+ }catch(e){msg.textContent=e.message;msg.className='error'}finally{save.disabled=false}
+ },'dark');body.append(msg,save)
 }
 function drawContours() {
   const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
