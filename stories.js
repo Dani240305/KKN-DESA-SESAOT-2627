@@ -5,8 +5,16 @@ const villageSource='https://jadesta.kemenpar.go.id/desa/35787';
 function photo(src,alt,cls=''){const img=document.createElement('img');img.src=src;img.alt=alt;img.className=cls;img.loading='lazy';return img}
 function albumFiles(row){return row.images||(row.file?[row.file]:[])}
 function localDate(value){if(!value)return '';const d=new Date(value+'T12:00:00+08:00');return isNaN(d)?value:new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Makassar'}).format(d)}
-function memberCard(row,admin){const box=group('card portrait');const id=row.identifier||row.id;const host='https://kkn.lppm.unram.ac.id/index.php/foto/';
- const face=photo(host+(row.kind==='Dosen'?'dosen/':'mahasiswa/')+encodeURIComponent(id)+'?v=b167f421a00716e8e7ecce2850076b4a','Foto '+row.title,'face');
+const teamRoles = ['Pembimbing', 'Ketua', 'Sekretaris', 'Bendahara'];
+function teamRank(row) {
+ const index = teamRoles.indexOf(row.detail);
+ return index < 0 ? teamRoles.length : index;
+}
+function orderedTeam(rows) {
+ return rows.slice().sort((a,b) => teamRank(a) - teamRank(b));
+}
+function memberCard(row,admin){const box=group('card portrait');const id=row.identifier||row.id;
+ const face=photo('./portraits/'+encodeURIComponent(id)+'.webp','Foto '+row.title,'face');
  const holder=group('portrait-head');holder.append(face,el('span',row.detail,'pill'));face.onerror=()=>{const fallback=el('span',row.title.split(' ').slice(0,2).map(x=>x[0]).join(''),'initials');face.replaceWith(fallback)};
  box.append(holder,el('h3',row.title),el('p',row.prodi||''),el('small',(row.kind==='Dosen'?'NIP ':'NIM ')+id,'meta'));
  const phone=session&&member?.phones?.[row.id];if(phone){box.append(link(phone,'tel:'+phone,'contact'))}
@@ -18,7 +26,7 @@ function albumCard(row,admin){const files=albumFiles(row),box=group('card visual
 function openAlbum(row){const body=dialog(row.title),files=albumFiles(row);body.append(el('p',[row.category,localDate(row.date),row.place].filter(Boolean).join(' · '),'meta'),el('p',row.detail||''));if(row.author)body.append(el('small','Foto oleh '+row.author,'meta'));
  if(!files.length)return;let index=0;const frame=photo(files[0].data,row.title,'preview-photo'),controls=group(),position=el('span','','meta');const show=()=>{frame.src=files[index].data;frame.alt=row.title+' · foto '+(index+1);position.textContent=(index+1)+' / '+files.length;prev.disabled=index===0;next.disabled=index===files.length-1};
  const prev=button('← Sebelumnya',()=>{index--;show()}),next=button('Berikutnya →',()=>{index++;show()});show();controls.append(prev,position,next);body.append(frame,controls)}
-function collection(key,admin){const items=entries(key).slice();if(key==='photos')items.sort((a,b)=>b.date.localeCompare(a.date));if(!items.length)return empty('Belum ada album dokumentasi.');const grid=group('grid '+(key==='team'?'people':'albums'));items.forEach(row=>grid.append(key==='team'?memberCard(row,admin):albumCard(row,admin)));view.append(grid)}
+function collection(key,admin){const items=key==='team'?orderedTeam(entries(key)):entries(key).slice();if(key==='photos')items.sort((a,b)=>b.date.localeCompare(a.date));if(!items.length)return empty('Belum ada album dokumentasi.');const grid=group('grid '+(key==='team'?'people':'albums'));items.forEach(row=>grid.append(key==='team'?memberCard(row,admin):albumCard(row,admin)));view.append(grid)}
 function villageBanner(title,body,src,caption){const banner=group('village-banner');const image=photo(src,caption);const inside=group('banner-copy');inside.append(el('small','NARMADA · LOMBOK BARAT','eyebrow'),el('h2',title),el('p',body),link(src===villagePhoto?'Foto · Indonesia Travel ↗':'Foto · Jadesta NTB ↗',src===villagePhoto?'https://www.indonesia.travel/ph/en/travel-ideas/culture/5-aktivitas-berkesan-yang-ditawarkan-desa-wisata-sesaot-kabupaten-lombok-barat':'https://ntb.jadesta.com/desa/sesaot','credit'));banner.append(image,inside);return banner}
 function homePage(){
  const timeline=db.public.timeline.slice().sort((a,b)=>a.date.localeCompare(b.date));const programs=db.public.program,albums=db.public.photos.slice().sort((a,b)=>b.date.localeCompare(a.date));
@@ -26,7 +34,7 @@ function homePage(){
  const feature=villageBanner('Mengenal Desa Sesaot','Menelusuri hutan, mata air, dan usaha warga di desa tempat tim KKN berkegiatan.',recreationPhoto,'Wisata PUREKMAS Sesaot');feature.lastChild.append(link('Jelajahi profil desa →','#desa','primary'));view.append(feature);
  header('Dari posko','Program kerja dan agenda tim dalam satu tempat.');const grid=group('grid');
  for(const [title,items,k] of [['Program kerja',programs,'program'],['Agenda kegiatan',timeline,'timeline']]){const box=group('card');box.append(el('h3',title));if(items.length)items.slice(0,3).forEach(x=>box.append(el('p',[localDate(x.date),x.title,x.status].filter(Boolean).join(' · '))));else box.append(el('p',k==='program'?'Program akan tampil setelah ditetapkan tim.':'Tanggal kegiatan akan tampil setelah dijadwalkan.'));box.append(link('Lihat '+pages[k].toLowerCase()+' →','#'+k));grid.append(box)}view.append(grid);
- header('Tim di lapangan','Kenali mahasiswa dan dosen pembimbing KKN.');const people=group('grid people');db.public.team.filter(x=>['Ketua','Pembimbing','Sekretaris','Bendahara'].includes(x.detail)).forEach(x=>people.append(memberCard(x,false)));view.append(people,link('Lihat seluruh tim →','#tim'));
+ header('Tim di lapangan','Kenali mahasiswa dan dosen pembimbing KKN.');const people=group('grid people');orderedTeam(db.public.team).filter(x=>teamRoles.includes(x.detail)).forEach(x=>people.append(memberCard(x,false)));view.append(people,link('Lihat seluruh tim →','#tim'));
  header('Dokumentasi terbaru','Catatan visual dari kegiatan lapangan.');if(albums.length){const g=group('grid albums');albums.slice(0,3).forEach(x=>g.append(albumCard(x,false)));view.append(g)}else empty('Album pertama akan tampil setelah foto kegiatan diunggah.');view.append(link('Buka dokumentasi →','#foto'))}
 function villagePage(admin){view.append(villageBanner('Desa Sesaot','Desa wisata di Kecamatan Narmada, Kabupaten Lombok Barat, Nusa Tenggara Barat.',villagePhoto,'Lanskap desa wisata Sesaot'));
  const topics=['Ringkasan & identitas','Sejarah & budaya','Potensi desa','Peta wilayah'];const nav=group('tabs'),panel=group('panel');const show=i=>{panel.replaceChildren(el('h3',topics[i]));Array.from(nav.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
