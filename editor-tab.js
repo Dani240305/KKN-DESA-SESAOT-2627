@@ -45,7 +45,7 @@ function upload(path,auth,payload,onProgress){
  })
 }
 export function publish(key,records,changed){
- if(!canEdit(key)||(session.role==='member'&&!changed))return;
+ if(!canEdit(key)||(session.role==='member'&&!changed&&!['ledger','workbook'].includes(key)))return;
  const editor=session,expected=sha,body=dialog('Simpan perubahan'),message=el('p','Perubahan akan tersedia untuk seluruh tim.'),progress=el('progress'),value=el('output'),meter=group('save-meter');
  progress.max=100;progress.setAttribute('aria-label','Progres penyimpanan');meter.hidden=true;meter.append(progress,value);
  const update=n=>{progress.value=n;value.textContent=n+'%';if(n===99)message.textContent='Menyelesaikan penyimpanan di portal…'};
@@ -54,7 +54,8 @@ export function publish(key,records,changed){
   const close=modal.querySelector('.close'),prevent=e=>e.preventDefault();
   close.disabled=save.disabled=true;modal.addEventListener('cancel',prevent);meter.hidden=false;update(0);message.className='';message.textContent='Menyiapkan data…';
   try{let payload,auth,path;
-   if(editor.role==='member'){path='member-edit';auth=editor.memberProof;payload={sha:expected,section:key,record:changed,minimal:true}}
+   if(['ledger','workbook'].includes(key)){path='finance-edit';auth=editor.memberProof;payload={sha:expected,section:key,value:records}}
+   else if(editor.role==='member'){path='member-edit';auth=editor.memberProof;payload={sha:expected,section:key,record:changed,minimal:true}}
    else{const prepared=await prepareUpdate(key,records,editor,expected);auth=prepared.auth;path='publish';payload={sha:expected,content:base64(prepared.bytes)}}
    message.textContent='Mengunggah perubahan…';await upload(path,auth,payload,update);update(100);message.textContent='Perubahan tersimpan.';
    pageCache.clear();await new Promise(r=>setTimeout(r,350));modal.close();say('Perubahan tersimpan.');render()

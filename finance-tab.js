@@ -50,12 +50,12 @@ async function readOnline(source){const urls=getDirectDownloadUrls(source.excelU
  for(const url of urls){try{const resp=await fetch(url,{signal:AbortSignal.timeout(8000),cache:'no-store',referrerPolicy:'no-referrer'});if(resp.ok)return await parseWorkbook(await resp.arrayBuffer())}catch{}}
  throw Error('Excel Online gagal dimuat. Impor file .xlsx atau buka arsip tersimpan.')}
 
-async function syncExcel(file){if(session?.role!=='admin'||loadingExcel)return;const current=serial;loadingExcel=true;syncMessage=file?'Membaca workbook…':'Mengambil data Excel Online…';render();
- try{if(file&&file.size>16*1024*1024)throw Error('Maksimal 16 MB untuk workbook.');const data=file?await parseWorkbook(await file.arrayBuffer()):await readOnline(finance.source);if(serial!==current)return;excel=data;syncMessage='Workbook terbaca · '+data.lastUpdated+'. Simpan arsip untuk menyimpan salinan terenkripsi bagi admin.'}
+async function syncExcel(file){if(!canEdit('workbook')||loadingExcel)return;const current=serial;loadingExcel=true;syncMessage=file?'Membaca workbook…':'Mengambil data Excel Online…';render();
+ try{if(file&&file.size>16*1024*1024)throw Error('Maksimal 16 MB untuk workbook.');const data=file?await parseWorkbook(await file.arrayBuffer()):await readOnline(finance.source);if(serial!==current)return;excel=data;syncMessage='Workbook terbaca · '+data.lastUpdated+'. Simpan arsip untuk menyimpan salinan terenkripsi bagi anggota dan admin.'}
  catch(e){if(serial===current)syncMessage=e.message}finally{if(serial===current){loadingExcel=false;render()}}}
 function table(title,headers,rows){const box=group('panel report');box.append(el('h3',title));if(!rows.length){box.append(el('p','Belum ada catatan.','muted'));return box}
  const table=el('table'),head=el('thead'),tr=el('tr');headers.forEach(h=>tr.append(el('th',h)));head.append(tr);table.append(head);const body=el('tbody');rows.forEach(row=>{const tr=el('tr');row.forEach(cell=>{const td=el('td');if(cell instanceof Node)td.append(cell);else td.textContent=cell;tr.append(td)});body.append(tr)});table.append(body);box.append(table);return box}
-export default function budget(){if(!attemptedSync){attemptedSync=true;queueMicrotask(()=>{if(session?.role==='admin'&&route()==='keuangan')syncExcel()})}const wb=excel||finance.workbook;const manual=finance.ledger;
+export default function budget(){if(!attemptedSync){attemptedSync=true;queueMicrotask(()=>{if(canEdit('workbook')&&route()==='keuangan')syncExcel()})}const wb=excel||finance.workbook;const manual=finance.ledger;
  const sum=(list,field)=>list.reduce((n,x)=>n+(Number(x[field])||0),0);
  const total=type=>sum(manual.filter(x=>x.type===type),'amount');
  const income=(wb?sum(wb.members,'paid'):0)+total('Pemasukan'),out=(wb?sum(wb.expenses,'total'):0)+total('Pengeluaran');

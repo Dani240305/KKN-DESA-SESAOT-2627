@@ -7,7 +7,7 @@ const link=(text,href,cls='link')=>Object.assign(el('a',text,cls),{href});
 const button=(text,fn,cls='soft')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
 const say=text=>{$('notice').textContent=text};
 const money=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
-const pages={beranda:'Beranda',desa:'Profil desa',tim:'Tim KKN',program:'Program kerja',timeline:'Timeline',foto:'Dokumentasi',barang:'Barang Terkumpul',dokumen:'Dokumen',keuangan:'RAB & kas'};
+const pages={beranda:'Beranda',desa:'Profil desa',tim:'Tim KKN',program:'Program kerja',timeline:'Timeline',foto:'Dokumentasi',barang:'Barang Terkumpul',dokumen:'Dokumen',keuangan:'RAB & KAS'};
 const section={desa:'profile',tim:'team',program:'program',timeline:'timeline',foto:'photos',barang:'goods',dokumen:'docs',keuangan:'ledger'};
 const desc={desa:'Profil dan potensi Desa Sesaot, Kecamatan Narmada.',tim:'Mahasiswa dan pembagian peran dalam tim KKN.',program:'Progres persiapan, pelaksanaan, dan pelaporan kegiatan.',timeline:'Agenda tim disusun menurut tanggal kegiatan.',foto:'Cerita kegiatan lapangan melalui foto dan keterangan dari tim KKN.',barang:'Inventaris yang telah diterima tim KKN.',dokumen:'Berkas kerja yang dibagikan oleh anggota dan admin.',keuangan:'Rencana anggaran, iuran anggota, dan realisasi pengeluaran.'};
 const labels={profile:'informasi desa',team:'anggota tim',program:'program',timeline:'agenda',photos:'album',goods:'barang',docs:'dokumen',ledger:'transaksi'};
@@ -19,8 +19,8 @@ async function pageData(page,auth){
  if(!response.ok)throw Error('Gagal memuat data ('+response.status+').');
  return response.json()
 }
-function edit(key,row){import('./editor-tab.js?v=4').then(m=>m.edit(key,row)).catch(()=>say('Formulir gagal dimuat. Silakan coba lagi.'))}
-function publish(key,records,changed){import('./editor-tab.js?v=4').then(m=>m.publish(key,records,changed)).catch(()=>say('Formulir gagal dimuat. Silakan coba lagi.'))}
+function edit(key,row){import('./editor-tab.js?v=4.1').then(m=>m.edit(key,row)).catch(()=>say('Formulir gagal dimuat. Silakan coba lagi.'))}
+function publish(key,records,changed){import('./editor-tab.js?v=4.1').then(m=>m.publish(key,records,changed)).catch(()=>say('Formulir gagal dimuat. Silakan coba lagi.'))}
 let db={public:{}},sha,session=null,member=null,finance=null,excel=null,loadingExcel=false,serial=0,filter='Semua';
 const modal=$('modal'),view=$('view');
 function dialog(title){if(modal.open)modal.close();$('dialogTitle').textContent=title;const body=$('dialogBody');body.replaceChildren();modal.showModal();return body}
@@ -28,10 +28,10 @@ const group=(cls='tools')=>el('div','',cls);
 function field(form,label,node){const l=el('label','','field');l.append(el('span',label),node);form.append(l);return node}
 function header(title,sub){const box=group('heading');const left=group('');left.append(el('p','KKN DESA SESAOT','kicker'),el('h2',title),el('p',sub));box.append(left);view.append(box);return box}
 function route(){const key=location.hash.slice(1);return Object.hasOwn(pages,key)?key:'beranda'}
-function allowed(page){if(page==='keuangan')return session?.role==='admin';if(['barang','dokumen'].includes(page))return !!session;return true}
-function canEdit(key){return session?.role==='admin'||(session?.role==='member'&&['goods','docs','photos'].includes(key))}
+function allowed(page){if(['barang','dokumen','keuangan'].includes(page))return !!session;return true}
+function canEdit(key){return session?.role==='admin'||(session?.role==='member'&&['goods','docs','photos','ledger','workbook'].includes(key))}
 function entries(key){if(key==='ledger')return finance.ledger;if(['goods','docs'].includes(key))return member[key];return db.public[key]}
-function login(){const dest=route();const body=dialog('Masuk ke posko');const form=el('form');const select=el('select');for(const [value,text] of [['member','Anggota KKN'],['admin','Admin']])select.add(new Option(text,value));if(dest==='keuangan')select.value='admin';field(form,'Peran',select);
+function login(){const dest=route();const body=dialog('Masuk ke posko');const form=el('form');const select=el('select');for(const [value,text] of [['member','Anggota KKN'],['admin','Admin']])select.add(new Option(text,value));field(form,'Peran',select);
  const input=field(form,'Kata sandi',el('input'));input.type='password';input.autocomplete='current-password';input.required=true;
  const err=el('p','','error'),submit=el('button','Masuk','dark');form.append(err,submit);body.append(form);input.focus();
  form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const role=select.value,envelope=(await pageData('access')).access[role];const credentials=await unlock(envelope.box,await passwordKey(input.value,envelope.salt));const mk=await dataKey(credentials.mk),ak=role==='admin'?await dataKey(credentials.ak):null;if(!modal.open||!form.isConnected)return;session={role,mk,ak,memberProof:credentials.mk};pageCache.clear();member={};finance=null;input.value='';modal.close();say('Masuk sebagai '+(ak?'admin.':'anggota KKN.'));if(dest==='beranda')location.hash=ak?'keuangan':'dokumen';else render();}catch{err.textContent='Kata sandi tidak sesuai untuk peran ini.'}finally{submit.disabled=false}};
@@ -42,18 +42,18 @@ function card(title,text,href){const a=link('','#'+href,'card');a.append(el('h3'
 
 function empty(message){view.append(el('p',message,'emptybox'))}
 async function render(){const id=++renderId;clearInterval(profileTimer);const k=route(),editor=session,admin=editor?.role==='admin';$('home').hidden=k!=='beranda';if(k==='beranda'){const hero=$('home').querySelector('.hero-photo');if(!hero.hasAttribute('src'))hero.src=hero.dataset.src}$('access').textContent=session?(admin?'Ruang admin':'Ruang anggota'):'Masuk';$('nav').replaceChildren();
- for(const id of ['beranda','desa','tim','program','timeline','foto',...(session?['dokumen','barang']:[])]){const a=link(pages[id],'#'+id,'');if(k===id)a.setAttribute('aria-current','page');$('nav').append(a)}
- document.title=pages[k]+' · Posko Sesaot';view.replaceChildren();if(!allowed(k)){header('Akses terbatas',k==='keuangan'?'Masuk sebagai admin untuk membuka buku keuangan.':'Masuk sebagai anggota KKN untuk membuka bagian ini.');view.append(button('Masuk',login,'dark'))}
+ for(const id of ['beranda','desa','tim','program','timeline','foto',...(session?['dokumen','barang','keuangan']:[])]){const a=link(pages[id],'#'+id,'');if(k===id)a.setAttribute('aria-current','page');$('nav').append(a)}
+ document.title=pages[k]+' · Posko Sesaot';view.replaceChildren();if(!allowed(k)){header('Akses terbatas',k==='keuangan'?'Masuk sebagai anggota atau admin untuk membuka RAB & KAS.':'Masuk sebagai anggota KKN untuk membuka bagian ini.');view.append(button('Masuk',login,'dark'))}
  else {
  const cached=pageCache.has(k);if(!cached)view.append(el('p','Memuat '+pages[k].toLowerCase()+'…','muted'));
  try{
- if(!cached)pageCache.set(k,pageData(k,['tim','barang','dokumen'].includes(k)?editor?.memberProof:null));
+ if(!cached)pageCache.set(k,pageData(k,['tim','barang','dokumen','keuangan'].includes(k)?editor?.memberProof:null));
  const path={beranda:'home',desa:'desa',timeline:'timeline',keuangan:'finance'}[k]||'list';
- const [data,page]=await Promise.all([pageCache.get(k),import('./'+path+'-tab.js?v=4')]);
+ const [data,page]=await Promise.all([pageCache.get(k),import('./'+path+'-tab.js?v=4.1')]);
  if(id!==renderId||editor!==session)return;
- const encrypted=k==='keuangan'?await unlock(data.box,editor.ak):null;
+ const sharedFinance=k==='keuangan'?data.finance:null;
  if(id!==renderId||editor!==session)return;
- db={public:data.public||{}};sha=data.sha;member=editor?data.member||{}:null;if(encrypted)finance=encrypted;
+ db={public:data.public||{}};sha=data.sha;member=editor?data.member||{}:null;if(sharedFinance)finance=sharedFinance;
  view.replaceChildren();
  if(k==='beranda')page.default();else {
  const key=section[k];const h=header(k==='timeline'?'Roadmap Perjalanan KKN':pages[k],k==='timeline'?'Tahapan kegiatan tim Desa Sesaot dari persiapan hingga penarikan.':desc[k]);if(canEdit(key))h.append(button('＋ Tambah '+labels[key],()=>edit(key),'dark admin-only'));
@@ -64,8 +64,8 @@ async function render(){const id=++renderId;clearInterval(profileTimer);const k=
  }
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&'IntersectionObserver'in window){const observer=new IntersectionObserver(items=>items.forEach(i=>{if(i.isIntersecting){i.target.classList.add('show');observer.unobserve(i.target)}}));view.querySelectorAll('.card,.entry,.panel,.emptybox').forEach(c=>observer.observe(c))}
 }
-function editTools(key,row){const g=group('tools admin-only');g.append(button('Ubah',()=>edit(key,row)));if(session?.role==='admin')g.append(button('Hapus',()=>removeEntry(key,row),'danger'));return g}
-function removeEntry(key,row){if(session?.role!=='admin')return;const b=dialog('Hapus '+labels[key]+'?');b.append(el('p',row.title),button('Batalkan',()=>modal.close()),button('Hapus dan simpan',()=>publish(key,entries(key).filter(x=>x.id!==row.id)),'danger'))}
+function editTools(key,row){const g=group('tools admin-only');g.append(button('Ubah',()=>edit(key,row)));if(session?.role==='admin'||(key==='ledger'&&canEdit(key)))g.append(button('Hapus',()=>removeEntry(key,row),'danger'));return g}
+function removeEntry(key,row){if(session?.role!=='admin'&&!(key==='ledger'&&canEdit(key)))return;const b=dialog('Hapus '+labels[key]+'?');b.append(el('p',row.title),button('Batalkan',()=>modal.close()),button('Hapus dan simpan',()=>publish(key,entries(key).filter(x=>x.id!==row.id)),'danger'))}
 function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('Berkas gagal dibaca.'));r.readAsDataURL(file)})}
 function drawContours() {
   const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
