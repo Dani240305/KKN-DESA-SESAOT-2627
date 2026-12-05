@@ -89,5 +89,45 @@ function drawContours() {
   ctx.restore();
   const fade = ctx.createLinearGradient(left,0,w,0); fade.addColorStop(0,'#123f37'); fade.addColorStop(.4,'#123f3740'); fade.addColorStop(1,'#123f3700'); ctx.fillStyle=fade; ctx.fillRect(left,0,w-left,h);
 }
+const cloudflareOrigin = 'https://kkn-sesaot.pages.dev';
+const githubPortal = new URL('https://dani240305.github.io/KKN-DESA-SESAOT-2627/');
+
+function displayHostedPortal() {
+ const frame = document.createElement('iframe');
+ frame.title = 'Posko KKN Desa Sesaot';
+ frame.style.cssText = 'display:block;width:100%;height:100%;border:0;background:white';
+ frame.src = githubPortal.href + '#' + route();
+ document.body.style.cssText = 'margin:0;height:100dvh;overflow:hidden';
+ document.body.replaceChildren(frame);
+
+ window.addEventListener('message', event => {
+  if (event.origin !== githubPortal.origin || event.source !== frame.contentWindow) return;
+  const message = event.data;
+  if (message?.type !== 'sesaot-page' || !Object.hasOwn(pages, message.page)) return;
+  history.replaceState(null, '', '#' + message.page);
+  document.title = pages[message.page] + ' · Posko Sesaot';
+ });
+ window.addEventListener('hashchange', () => {
+  frame.contentWindow.postMessage({type:'sesaot-navigate', page:route()}, githubPortal.origin);
+ });
+}
+
+function connectPortalNavigation() {
+ if (window.parent === window || location.origin !== githubPortal.origin) return;
+ const announce = () => window.parent.postMessage({type:'sesaot-page', page:route()}, cloudflareOrigin);
+ window.addEventListener('hashchange', announce);
+ window.addEventListener('message', event => {
+  if (event.origin !== cloudflareOrigin || event.source !== window.parent) return;
+  const message = event.data;
+  if (message?.type === 'sesaot-navigate' && Object.hasOwn(pages, message.page)) location.hash = message.page;
+ });
+ announce();
+}
+
+if (location.origin === cloudflareOrigin) {
+ displayHostedPortal();
+} else {
+ connectPortalNavigation();
 if (!$('home').hidden) drawContours(); if ('ResizeObserver' in window) new ResizeObserver(drawContours).observe(document.querySelector('.hero'));
 $('access').onclick=()=>{if(db)access()};window.addEventListener('hashchange',()=>{filter='Semua';render();window.scrollTo(0,0)});modal.addEventListener('close',()=>{if(!modal.open)$('dialogBody').replaceChildren()});render();
+}
