@@ -96,7 +96,7 @@ function displayHostedPortal() {
  const frame = document.createElement('iframe');
  frame.title = 'Posko KKN Desa Sesaot';
  frame.style.cssText = 'display:block;width:100%;height:100%;border:0;background:white';
- frame.src = githubPortal.href + '#' + route();
+ frame.src = githubPortal.href + '?portal=4.2#' + route();
  document.body.style.cssText = 'margin:0;height:100dvh;overflow:hidden';
  document.body.replaceChildren(frame);
 
