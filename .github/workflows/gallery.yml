@@ -1,0 +1,43 @@
+name: Build public gallery
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - portal-data.json
+      - scripts/gallery.py
+      - .github/workflows/gallery.yml
+permissions:
+  contents: write
+concurrency:
+  group: public-gallery
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - run: python scripts/gallery.py
+      - name: Publish gallery files together
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch origin refs/heads/gallery-media; then
+            git worktree add --detach "$RUNNER_TEMP/gallery" FETCH_HEAD
+          else
+            git worktree add --detach "$RUNNER_TEMP/gallery" HEAD
+            git -C "$RUNNER_TEMP/gallery" checkout --orphan gallery-output
+            git -C "$RUNNER_TEMP/gallery" rm -rf --quiet .
+          fi
+          rsync -a --delete --exclude=.git gallery-output/ "$RUNNER_TEMP/gallery/"
+          git -C "$RUNNER_TEMP/gallery" add -A
+          if ! git -C "$RUNNER_TEMP/gallery" diff --cached --quiet; then
+            git -C "$RUNNER_TEMP/gallery" commit -qm 'Refresh public documentation gallery'
+            git -C "$RUNNER_TEMP/gallery" push origin HEAD:refs/heads/gallery-media
+          fi
