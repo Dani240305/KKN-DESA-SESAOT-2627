@@ -14,7 +14,22 @@ const labels={profile:'informasi desa',team:'anggota tim',program:'program',time
 const service='https://posko-sesaot-publikasi-2627.lucidbun4.chatgpt.site';
 const pageCache=new Map();
 let profileTimer,renderId=0,syncMessage='',attemptedSync=false;
+let galleryRequest;
+function galleryIndex(){
+ if(!galleryRequest)galleryRequest=(async()=>{
+  const ref=await fetch('https://api.github.com/repos/'+repo+'/git/ref/heads/gallery-media',{cache:'no-cache'});
+  if(!ref.ok)throw Error('Indeks dokumentasi belum tersedia.');
+  const commit=(await ref.json()).object.sha;
+  const base='https://raw.githubusercontent.com/'+repo+'/'+commit+'/';
+  const response=await fetch(base+'gallery.json');if(!response.ok)throw Error('Daftar album belum tersedia.');
+  const index=await response.json();
+  for(const row of index.public.photos)row.images=row.images.map((f,keep)=>({name:f.name,keep,thumb:base+f.thumb,full:base+f.full}));
+  return index
+ })().catch(e=>{galleryRequest=null;throw e});
+ return galleryRequest
+}
 async function pageData(page,auth){
+ if(page==='foto')return galleryIndex();
  const response=await fetch(service+'/tab',{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+auth}:{})},body:JSON.stringify({page})});
  if(!response.ok)throw Error('Gagal memuat data ('+response.status+').');
  return response.json()
@@ -22,10 +37,10 @@ async function pageData(page,auth){
 async function edit(key,row){
  if(!canEdit(key))return;
  const editor=session,here=route(),body=dialog((row?'Ubah ':'Tambah ')+labels[key]),loading=skeleton('form','Memuat formulir');body.append(loading);
- try{const module=await import('./editor-tab.js?v=5');if(modal.open&&loading.isConnected&&editor===session&&route()===here)module.edit(key,row)}
+ try{const module=await import('./editor-tab.js?v=6');if(modal.open&&loading.isConnected&&editor===session&&route()===here)module.edit(key,row)}
  catch{if(loading.isConnected)loading.replaceWith(el('p','Formulir gagal dimuat.','error'),button('Coba lagi',()=>edit(key,row)))}
 }
-function publish(key,records,changed){import('./editor-tab.js?v=5').then(m=>m.publish(key,records,changed)).catch(()=>say('Formulir gagal dimuat. Silakan coba lagi.'))}
+function publish(key,records,changed){import('./editor-tab.js?v=6').then(m=>m.publish(key,records,changed)).catch(()=>say('Formulir gagal dimuat. Silakan coba lagi.'))}
 let timelineDetail=false;let paintedRoute,paintedUser;let db={public:{}},sha,session=null,member=null,finance=null,excel=null,loadingExcel=false,serial=0,filter='Semua';
 const modal=$('modal'),view=$('view');
 function dialog(title){if(modal.open)modal.close();$('dialogTitle').textContent=title;const body=$('dialogBody');body.replaceChildren();modal.showModal();return body}
@@ -55,7 +70,7 @@ async function render(){const id=++renderId;clearInterval(profileTimer);const k=
  try{
  if(!cached)pageCache.set(k,pageData(k,['tim','barang','dokumen','keuangan'].includes(k)?editor?.memberProof:null));
  const path={beranda:'home',desa:'desa',timeline:'timeline',keuangan:'finance'}[k]||'list';
- const [data,page]=await Promise.all([pageCache.get(k),import('./'+path+'-tab.js?v=5')]);
+ const [data,page]=await Promise.all([pageCache.get(k),import('./'+path+'-tab.js?v=6')]);
  if(id!==renderId||editor!==session)return;
  const sharedFinance=k==='keuangan'?data.finance:null;
  if(id!==renderId||editor!==session)return;
@@ -102,7 +117,7 @@ function displayHostedPortal() {
  const frame = document.createElement('iframe');
  frame.title = 'Posko KKN Desa Sesaot';
  frame.style.cssText = 'display:block;width:100%;height:100%;border:0;background:white';
- frame.src = githubPortal.href + '?portal=5#' + route();
+ frame.src = githubPortal.href + '?portal=6#' + route();
  document.body.style.cssText = 'margin:0;height:100dvh;overflow:hidden';
  const loading=skeleton(route(),'Memuat '+pages[route()]);loading.classList.add('portal-opening');
  frame.addEventListener('load',()=>loading.remove(),{once:true});document.body.replaceChildren(frame,loading);

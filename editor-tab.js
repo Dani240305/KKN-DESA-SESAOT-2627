@@ -1,3 +1,16 @@
+async function documentationPhoto(file){
+ const src=URL.createObjectURL(file),image=new Image();
+ try{
+  image.src=src;await image.decode();
+  const scale=Math.min(1,512/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  let thumbnail=canvas.toDataURL('image/webp',0.72);
+  if(thumbnail.length>185000)thumbnail=canvas.toDataURL('image/webp',0.48);
+  if(!thumbnail.startsWith('data:image/webp;')||thumbnail.length>185000)throw Error('Pratinjau WebP gagal dibuat. Pilih foto lain atau gunakan peramban terbaru.');
+  return {name:file.name,data:await readFile(file),thumbnail}
+ }finally{URL.revokeObjectURL(src)}
+}
 const fields={
  profile:[['title','Judul'],['detail','Uraian','textarea']],team:[['title','Nama'],['detail','Jabatan atau divisi'],['identifier','NIM / NIP'],['prodi','Program studi'],['kind','Status',['Mahasiswa','Dosen']],['phone','Nomor HP (khusus tim)','tel']],
  program:[['title','Nama program'],['stage','Tahap',['Persiapan','Pelaksanaan','Pelaporan']],['status','Status',['Direncanakan','Berjalan','Selesai']],['owner','Penanggung jawab'],['date','Tenggat','date'],['detail','Deskripsi','textarea']],
@@ -14,7 +27,7 @@ export function edit(key,row){if(!canEdit(key))return;const b=dialog((row?'Ubah 
  else{if(name==='phone')input.value=member?.phones?.[row?.id]||'';else if(row?.[name]!=null)input.value=key==='timeline'&&name==='stage'?(row.stage==='Pelaporan'?'Monitoring & Evaluasi':row.stage):row[name];if(input.type==='number'){input.min='1';input.step='1'}input.required=!['detail','owner','date'].includes(name)||['photos','timeline'].includes(key);if(key==='photos'&&name==='detail')input.required=true}
  if(name==='phone')input.required=false;field(form,label,input);if(multiImage&&name==='file'&&kept.length){const preview=group('tools');for(const pic of kept){const thumb=button('Hapus '+pic.name,()=>{kept=kept.filter(p=>p!==pic);thumb.remove();input.required=key==='photos'&&!kept.length});preview.append(thumb)}form.append(preview)}}
  const err=el('p','','error'),submit=el('button','Lanjut simpan','dark');form.append(err,submit);b.append(form);
- form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const item={...row,id:row?.id||crypto.randomUUID()};for(const [name,input] of Object.entries(inputs)){if(input.type==='file'){if(multiImage){const picked=Array.from(input.files);if(picked.some(f=>f.size>8*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type)))throw Error('Pilih JPG, PNG, atau WebP maksimal 8 MB per foto.');item.images=kept.concat(await Promise.all(picked.map(async f=>({name:f.name,data:await readFile(f)}))));if(key==='photos'&&!item.images.length)throw Error('Pilih minimal satu foto.');delete item.file;continue}const file=input.files[0];if(file){if(file.size>8*1024*1024)throw Error('Maksimal 8 MB per berkas.');if(key==='timeline'&&!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Pilih foto JPG, PNG, atau WebP.');item.file={name:file.name,data:await readFile(file)}}}else item[name]=input.type==='number'?Number(input.value):input.value.trim()}const records=entries(key);publish(key,row?records.map(x=>x.id===row.id?item:x):[...records,item],item)}catch(e){err.textContent=e.message}finally{submit.disabled=false}}
+ form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const item={...row,id:row?.id||crypto.randomUUID()};for(const [name,input] of Object.entries(inputs)){if(input.type==='file'){if(multiImage){const picked=Array.from(input.files);if(picked.some(f=>f.size>8*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type)))throw Error('Pilih JPG, PNG, atau WebP maksimal 8 MB per foto.');item.images=kept.slice();for(const f of picked)item.images.push(key==='photos'?await documentationPhoto(f):{name:f.name,data:await readFile(f)});if(key==='photos'&&!item.images.length)throw Error('Pilih minimal satu foto.');delete item.file;continue}const file=input.files[0];if(file){if(file.size>8*1024*1024)throw Error('Maksimal 8 MB per berkas.');if(key==='timeline'&&!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Pilih foto JPG, PNG, atau WebP.');item.file={name:file.name,data:await readFile(file)}}}else item[name]=input.type==='number'?Number(input.value):input.value.trim()}const records=entries(key);publish(key,row?records.map(x=>x.id===row.id?item:x):[...records,item],item)}catch(e){err.textContent=e.message}finally{submit.disabled=false}}
 }
 async function prepareUpdate(key,records,editor,expected){
  const response=await fetch(api+'?ref=main',{headers:{Accept:'application/vnd.github.raw+json'},cache:'no-store'});
@@ -54,11 +67,17 @@ export function publish(key,records,changed){
   const close=modal.querySelector('.close'),prevent=e=>e.preventDefault();
   close.disabled=save.disabled=true;modal.addEventListener('cancel',prevent);meter.hidden=false;update(0);message.className='';message.textContent='Menyiapkan data…';
   try{let payload,auth,path;
-   if(['ledger','workbook'].includes(key)){path='finance-edit';auth=editor.memberProof;payload={sha:expected,section:key,value:records}}
+   if(key==='photos'){
+    path='album-edit';auth=editor.memberProof;
+    if(changed){const images=changed.images.map(f=>Number.isInteger(f.keep)?{keep:f.keep}:f);payload={sha:expected,id:changed.id,record:{...changed,images}}}
+    else{const removed=entries(key).find(row=>!records.some(r=>r.id===row.id));if(!removed)throw Error('Album tidak ditemukan.');payload={sha:expected,id:removed.id,remove:true,proof:await seal({op:'delete-album',id:removed.id,sha:expected},editor.ak)}}
+   }else if(['ledger','workbook'].includes(key)){path='finance-edit';auth=editor.memberProof;payload={sha:expected,section:key,value:records}}
    else if(editor.role==='member'){path='member-edit';auth=editor.memberProof;payload={sha:expected,section:key,record:changed,minimal:true}}
    else{const prepared=await prepareUpdate(key,records,editor,expected);auth=prepared.auth;path='publish';payload={sha:expected,content:base64(prepared.bytes)}}
-   message.textContent='Mengunggah perubahan…';await upload(path,auth,payload,update);update(100);message.textContent='Perubahan tersimpan.';
-   pageCache.clear();await new Promise(r=>setTimeout(r,350));modal.close();say('Perubahan tersimpan.');render()
+   message.textContent='Mengunggah perubahan…';const result=await upload(path,auth,payload,update);update(100);message.textContent='Perubahan tersimpan.';
+   pageCache.clear();galleryRequest=null;
+   if(key==='photos'){const photos=records.map(r=>({...r,images:r.images.map((f,keep)=>({name:f.name,keep,thumb:f.thumb||f.thumbnail,full:f.full||f.data}))}));galleryRequest=Promise.resolve({sha:result.sha,public:{photos}})}
+   await new Promise(r=>setTimeout(r,350));modal.close();say('Perubahan tersimpan.');render()
   }catch(e){message.className='error';message.textContent=e.message}finally{close.disabled=save.disabled=false;modal.removeEventListener('cancel',prevent)}
  },'dark');body.append(message,meter,save)
 }
