@@ -30,7 +30,7 @@ function sectionGallery(key,admin){
 function profileCover(admin){
  const files=villageMedia().cover,wrap=group('profile-cover'),hero=group('village-banner slideshow'),copy=group('banner-copy'),credit=el('small','','slide-credit');
  const slides=files.map((f,i)=>{const img=photo(f.data,f.name,'slide'+(i?'':' active'));img.loading=i?'lazy':'eager';hero.append(img);return img});
- copy.append(el('small','NARMADA · LOMBOK BARAT','eyebrow'),el('h2','Desa Sesaot'),el('p','Desa wisata di Kecamatan Narmada, Kabupaten Lombok Barat, Nusa Tenggara Barat.'),credit);
+ copy.append(el('h2','Desa Sesaot'),el('p','Desa wisata di Kecamatan Narmada, Kabupaten Lombok Barat, Nusa Tenggara Barat.'),credit);
  let index=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;
  function show(n){index=(n+files.length)%files.length;slides.forEach((img,i)=>{img.classList.toggle('active',i===index);img.setAttribute('aria-hidden',String(i!==index))});credit.textContent=(index+1)+' / '+files.length+' · '+files[index].name}
  if(files.length)show(0);

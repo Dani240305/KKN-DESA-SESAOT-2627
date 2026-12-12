@@ -6,7 +6,7 @@ function skeleton(layout,label='Memuat konten'){
  const lines=shape('title')+shape()+shape('short');
  const grid=(items,cls='',count=3)=>'<div class="grid '+cls+'">'+('<div class="sk-card">'+items+'</div>').repeat(count)+'</div>';
  const table='<div class="sk-table">'+(('<div>'+shape()+shape()+shape('short')+'</div>').repeat(4))+'</div>';
- const tabs=shape('tabs'),heading='<div class="sk-heading">'+shape('short')+shape('title')+shape()+'</div>';
+ const tabs=shape('tabs'),heading='<div class="sk-heading">'+shape('title')+shape()+'</div>';
  let content;
  switch(layout){
  case 'beranda': content=grid(shape('short')+shape('title'),'stats',4)+shape('banner');break;

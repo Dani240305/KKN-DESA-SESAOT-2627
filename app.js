@@ -37,16 +37,16 @@ async function pageData(page,auth){
 async function edit(key,row){
  if(!canEdit(key))return;
  const editor=session,here=route(),body=dialog((row?'Ubah ':'Tambah ')+labels[key]),loading=skeleton('form','Memuat formulir');body.append(loading);
- try{const module=await import('./editor-tab.js?v=6.1');if(modal.open&&loading.isConnected&&editor===session&&route()===here)module.edit(key,row)}
+ try{const module=await import('./editor-tab.js?v=7');if(modal.open&&loading.isConnected&&editor===session&&route()===here)module.edit(key,row)}
  catch{if(loading.isConnected)loading.replaceWith(el('p','Formulir gagal dimuat.','error'),button('Coba lagi',()=>edit(key,row)))}
 }
-function publish(key,records,changed){import('./editor-tab.js?v=6.1').then(m=>m.publish(key,records,changed)).catch(()=>say('Formulir gagal dimuat. Silakan coba lagi.'))}
+function publish(key,records,changed){import('./editor-tab.js?v=7').then(m=>m.publish(key,records,changed)).catch(()=>say('Formulir gagal dimuat. Silakan coba lagi.'))}
 let timelineDetail=false;let paintedRoute,paintedUser;let db={public:{}},sha,session=null,member=null,finance=null,excel=null,loadingExcel=false,serial=0,filter='Semua';
 const modal=$('modal'),view=$('view');
 function dialog(title){if(modal.open)modal.close();$('dialogTitle').textContent=title;const body=$('dialogBody');body.replaceChildren();modal.showModal();return body}
 const group=(cls='tools')=>el('div','',cls);
 function field(form,label,node){const l=el('label','','field');l.append(el('span',label),node);form.append(l);return node}
-function header(title,sub){const box=group('heading');const left=group('');left.append(el('p','KKN DESA SESAOT','kicker'),el('h2',title),el('p',sub));box.append(left);view.append(box);return box}
+function header(title,sub){const box=group('heading');const left=group('');left.append(el('h2',title),el('p',sub));box.append(left);view.append(box);return box}
 function route(){const key=location.hash.slice(1);return Object.hasOwn(pages,key)?key:'beranda'}
 function allowed(page){if(['barang','dokumen','keuangan'].includes(page))return !!session;return true}
 function canEdit(key){if(key==='timeline')return false;return session?.role==='admin'||(session?.role==='member'&&['goods','docs','photos','ledger','workbook'].includes(key))}
@@ -61,7 +61,7 @@ function access(){if(!session)return login();const b=dialog(session.role==='admi
 function card(title,text,href){const a=link('','#'+href,'card');a.append(el('h3',title+' ↗'),el('p',text));return a}
 
 function empty(message){view.append(el('p',message,'emptybox'))}
-async function render(){const id=++renderId;clearInterval(profileTimer);const k=route(),editor=session,admin=editor?.role==='admin';$('home').hidden=k!=='beranda';if(k==='beranda'){const hero=$('home').querySelector('.hero-photo');if(!hero.hasAttribute('src'))pendingImage(hero,hero.dataset.src)}$('access').textContent=session?(admin?'Ruang admin':'Ruang anggota'):'Masuk';$('nav').replaceChildren();
+async function render(){const id=++renderId;clearInterval(profileTimer);const k=route(),editor=session,admin=editor?.role==='admin';$('home').hidden=k!=='beranda';if(k==='beranda'){const hero=$('home').querySelector('.hero-photo');if(!hero.hasAttribute('src')){hero.addEventListener('error',()=>pendingImage(hero,recreationPhoto),{once:true});pendingImage(hero,hero.dataset.src)}}$('access').textContent=session?(admin?'Ruang admin':'Ruang anggota'):'Masuk';$('nav').replaceChildren();
  for(const id of ['beranda','desa','tim','program','timeline','foto',...(session?['dokumen','barang','keuangan']:[])]){const a=link(pages[id],'#'+id,'');if(k===id)a.setAttribute('aria-current','page');$('nav').append(a)}
  document.title=pages[k]+' · Posko Sesaot';if(!allowed(k)){view.replaceChildren();view.removeAttribute('aria-busy');paintedRoute=null;header('Akses terbatas',k==='keuangan'?'Masuk sebagai anggota atau admin untuk membuka RAB & KAS.':'Masuk sebagai anggota KKN untuk membuka bagian ini.');view.append(button('Masuk',login,'dark'))}
  else {
@@ -70,7 +70,7 @@ async function render(){const id=++renderId;clearInterval(profileTimer);const k=
  try{
  if(!cached)pageCache.set(k,pageData(k,['tim','barang','dokumen','keuangan'].includes(k)?editor?.memberProof:null));
  const path={beranda:'home',desa:'desa',timeline:'timeline',keuangan:'finance'}[k]||'list';
- const [data,page]=await Promise.all([pageCache.get(k),import('./'+path+'-tab.js?v=6.1')]);
+ const [data,page]=await Promise.all([pageCache.get(k),import('./'+path+'-tab.js?v=7')]);
  if(id!==renderId||editor!==session)return;
  const sharedFinance=k==='keuangan'?data.finance:null;
  if(id!==renderId||editor!==session)return;
@@ -88,28 +88,6 @@ async function render(){const id=++renderId;clearInterval(profileTimer);const k=
 function editTools(key,row){const g=group('tools admin-only');g.append(button('Ubah',()=>edit(key,row)));if(session?.role==='admin'||(key==='ledger'&&canEdit(key)))g.append(button('Hapus',()=>removeEntry(key,row),'danger'));return g}
 function removeEntry(key,row){if(!canEdit(key))return;if(session?.role!=='admin'&&!(key==='ledger'&&canEdit(key)))return;const b=dialog('Hapus '+labels[key]+'?');b.append(el('p',row.title),button('Batalkan',()=>modal.close()),button('Hapus dan simpan',()=>publish(key,entries(key).filter(x=>x.id!==row.id)),'danger'))}
 function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('Berkas gagal dibaca.'));r.readAsDataURL(file)})}
-function drawContours() {
-  const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const w = canvas.clientWidth, h = canvas.clientHeight, scale = Math.min(devicePixelRatio || 1,2);
-  canvas.width = w * scale; canvas.height = h * scale; ctx.scale(scale,scale);
-  const left = w < 680 ? w * .73 : w * .42;
-  ctx.save(); ctx.beginPath(); ctx.rect(left,0,w-left,h); ctx.clip();
-  ctx.translate(w * .84,h * .51); ctx.rotate(-.28);
-  const radius = Math.max(210,w * .26);
-  for (let ring = 80; ring > 0; ring--) {
-    ctx.beginPath();
-    for (let i = 0; i <= 360; i += 2) {
-      const a = i * Math.PI / 180, r = radius * ring / 40;
-      const shape = 1 + .14*Math.sin(3*a + ring*.017) + .12*Math.cos(5*a - ring*.014) + .04*Math.sin(9*a);
-      const x = Math.cos(a)*r*shape, y = Math.sin(a)*r*shape*.69;
-      if (!i) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-    }
-    ctx.closePath(); ctx.strokeStyle = ring%5 ? '#99bf813e' : '#c5d79b88'; ctx.lineWidth = ring%5 ? .8 : 1.4; ctx.stroke();
-  }
-  ctx.restore();
-  const fade = ctx.createLinearGradient(left,0,w,0); fade.addColorStop(0,'#123f37'); fade.addColorStop(.4,'#123f3740'); fade.addColorStop(1,'#123f3700'); ctx.fillStyle=fade; ctx.fillRect(left,0,w-left,h);
-}
 const cloudflareOrigin = 'https://kkn-sesaot.pages.dev';
 const githubPortal = new URL('https://dani240305.github.io/KKN-DESA-SESAOT-2627/');
 
@@ -117,7 +95,7 @@ function displayHostedPortal() {
  const frame = document.createElement('iframe');
  frame.title = 'Posko KKN Desa Sesaot';
  frame.style.cssText = 'display:block;width:100%;height:100%;border:0;background:white';
- frame.src = githubPortal.href + '?portal=6.1#' + route();
+ frame.src = githubPortal.href + '?portal=7#' + route();
  document.body.style.cssText = 'margin:0;height:100dvh;overflow:hidden';
  const loading=skeleton(route(),'Memuat '+pages[route()]);loading.classList.add('portal-opening');
  frame.addEventListener('load',()=>loading.remove(),{once:true});document.body.replaceChildren(frame,loading);
@@ -150,6 +128,6 @@ if (location.origin === cloudflareOrigin) {
  displayHostedPortal();
 } else {
  connectPortalNavigation();
-if (!$('home').hidden) drawContours(); if ('ResizeObserver' in window) new ResizeObserver(drawContours).observe(document.querySelector('.hero'));
+
 $('access').onclick=()=>{if(db)access()};window.addEventListener('hashchange',()=>{filter='Semua';render();window.scrollTo(0,0)});modal.addEventListener('close',()=>{if(!modal.open)$('dialogBody').replaceChildren()});render();
 }
