@@ -10,7 +10,7 @@ const money=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',ma
 const pages={beranda:'Beranda',desa:'Profil desa',tim:'Tim KKN',program:'Program kerja',timeline:'Timeline',foto:'Dokumentasi',barang:'Barang Terkumpul',dokumen:'Dokumen',keuangan:'RAB & KAS'};
 const section={desa:'profile',tim:'team',program:'program',timeline:'timeline',foto:'photos',barang:'goods',dokumen:'docs',keuangan:'ledger'};
 const desc={desa:'Profil dan potensi Desa Sesaot, Kecamatan Narmada.',tim:'Mahasiswa dan pembagian peran dalam tim KKN.',program:'Progres persiapan, pelaksanaan, dan pelaporan kegiatan.',timeline:'Agenda tim disusun menurut tanggal kegiatan.',foto:'Cerita kegiatan lapangan melalui foto dan keterangan dari tim KKN.',barang:'Inventaris yang telah diterima tim KKN.',dokumen:'Berkas kerja yang dibagikan oleh anggota dan admin.',keuangan:'Rencana anggaran, iuran anggota, dan realisasi pengeluaran.'};
-const labels={profile:'informasi desa',team:'anggota tim',program:'program',timeline:'agenda',photos:'album',goods:'barang',docs:'dokumen',ledger:'transaksi'};
+const labels={profile:'informasi desa',team:'anggota tim',program:'program',photos:'album',goods:'barang',docs:'dokumen',ledger:'transaksi'};
 const service='https://posko-sesaot-publikasi-2627.lucidbun4.chatgpt.site';
 const pageCache=new Map();
 let profileTimer,renderId=0,syncMessage='',attemptedSync=false;
@@ -37,10 +37,10 @@ async function pageData(page,auth){
 async function edit(key,row){
  if(!canEdit(key))return;
  const editor=session,here=route(),body=dialog((row?'Ubah ':'Tambah ')+labels[key]),loading=skeleton('form','Memuat formulir');body.append(loading);
- try{const module=await import('./editor-tab.js?v=6');if(modal.open&&loading.isConnected&&editor===session&&route()===here)module.edit(key,row)}
+ try{const module=await import('./editor-tab.js?v=6.1');if(modal.open&&loading.isConnected&&editor===session&&route()===here)module.edit(key,row)}
  catch{if(loading.isConnected)loading.replaceWith(el('p','Formulir gagal dimuat.','error'),button('Coba lagi',()=>edit(key,row)))}
 }
-function publish(key,records,changed){import('./editor-tab.js?v=6').then(m=>m.publish(key,records,changed)).catch(()=>say('Formulir gagal dimuat. Silakan coba lagi.'))}
+function publish(key,records,changed){import('./editor-tab.js?v=6.1').then(m=>m.publish(key,records,changed)).catch(()=>say('Formulir gagal dimuat. Silakan coba lagi.'))}
 let timelineDetail=false;let paintedRoute,paintedUser;let db={public:{}},sha,session=null,member=null,finance=null,excel=null,loadingExcel=false,serial=0,filter='Semua';
 const modal=$('modal'),view=$('view');
 function dialog(title){if(modal.open)modal.close();$('dialogTitle').textContent=title;const body=$('dialogBody');body.replaceChildren();modal.showModal();return body}
@@ -49,7 +49,7 @@ function field(form,label,node){const l=el('label','','field');l.append(el('span
 function header(title,sub){const box=group('heading');const left=group('');left.append(el('p','KKN DESA SESAOT','kicker'),el('h2',title),el('p',sub));box.append(left);view.append(box);return box}
 function route(){const key=location.hash.slice(1);return Object.hasOwn(pages,key)?key:'beranda'}
 function allowed(page){if(['barang','dokumen','keuangan'].includes(page))return !!session;return true}
-function canEdit(key){return session?.role==='admin'||(session?.role==='member'&&['goods','docs','photos','ledger','workbook'].includes(key))}
+function canEdit(key){if(key==='timeline')return false;return session?.role==='admin'||(session?.role==='member'&&['goods','docs','photos','ledger','workbook'].includes(key))}
 function entries(key){if(key==='ledger')return finance.ledger;if(['goods','docs'].includes(key))return member[key];return db.public[key]}
 function login(){const dest=route();const body=dialog('Masuk ke posko');const form=el('form');const select=el('select');for(const [value,text] of [['member','Anggota KKN'],['admin','Admin']])select.add(new Option(text,value));field(form,'Peran',select);
  const input=field(form,'Kata sandi',el('input'));input.type='password';input.autocomplete='current-password';input.required=true;
@@ -70,7 +70,7 @@ async function render(){const id=++renderId;clearInterval(profileTimer);const k=
  try{
  if(!cached)pageCache.set(k,pageData(k,['tim','barang','dokumen','keuangan'].includes(k)?editor?.memberProof:null));
  const path={beranda:'home',desa:'desa',timeline:'timeline',keuangan:'finance'}[k]||'list';
- const [data,page]=await Promise.all([pageCache.get(k),import('./'+path+'-tab.js?v=6')]);
+ const [data,page]=await Promise.all([pageCache.get(k),import('./'+path+'-tab.js?v=6.1')]);
  if(id!==renderId||editor!==session)return;
  const sharedFinance=k==='keuangan'?data.finance:null;
  if(id!==renderId||editor!==session)return;
@@ -86,7 +86,7 @@ async function render(){const id=++renderId;clearInterval(profileTimer);const k=
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&'IntersectionObserver'in window){const observer=new IntersectionObserver(items=>items.forEach(i=>{if(i.isIntersecting){i.target.classList.add('show');observer.unobserve(i.target)}}));view.querySelectorAll('.card,.entry,.panel,.emptybox').forEach(c=>observer.observe(c))}
 }
 function editTools(key,row){const g=group('tools admin-only');g.append(button('Ubah',()=>edit(key,row)));if(session?.role==='admin'||(key==='ledger'&&canEdit(key)))g.append(button('Hapus',()=>removeEntry(key,row),'danger'));return g}
-function removeEntry(key,row){if(session?.role!=='admin'&&!(key==='ledger'&&canEdit(key)))return;const b=dialog('Hapus '+labels[key]+'?');b.append(el('p',row.title),button('Batalkan',()=>modal.close()),button('Hapus dan simpan',()=>publish(key,entries(key).filter(x=>x.id!==row.id)),'danger'))}
+function removeEntry(key,row){if(!canEdit(key))return;if(session?.role!=='admin'&&!(key==='ledger'&&canEdit(key)))return;const b=dialog('Hapus '+labels[key]+'?');b.append(el('p',row.title),button('Batalkan',()=>modal.close()),button('Hapus dan simpan',()=>publish(key,entries(key).filter(x=>x.id!==row.id)),'danger'))}
 function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('Berkas gagal dibaca.'));r.readAsDataURL(file)})}
 function drawContours() {
   const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
@@ -117,7 +117,7 @@ function displayHostedPortal() {
  const frame = document.createElement('iframe');
  frame.title = 'Posko KKN Desa Sesaot';
  frame.style.cssText = 'display:block;width:100%;height:100%;border:0;background:white';
- frame.src = githubPortal.href + '?portal=6#' + route();
+ frame.src = githubPortal.href + '?portal=6.1#' + route();
  document.body.style.cssText = 'margin:0;height:100dvh;overflow:hidden';
  const loading=skeleton(route(),'Memuat '+pages[route()]);loading.classList.add('portal-opening');
  frame.addEventListener('load',()=>loading.remove(),{once:true});document.body.replaceChildren(frame,loading);
